@@ -4,6 +4,7 @@
    which lives in D1, with the static program.js kept only as an offline/
    emergency-rollback fallback for the original ski program. */
 import { currentPeriod, getSession as engineGetSession, periodEnd, periodPhase, periodStart, sessionKeysFor } from "./programEngine.js";
+import { RepeatError, applyAdjustment, repeatOptions } from "./programEdit.js";
 import { transformLegacyProgram } from "./legacyProgramAdapter.js";
 
 // Feature flag: which program source to read from. Revertible without a
@@ -1135,6 +1136,146 @@ async function resolveProgram() {
     };
   }
 
+  // "Adjust my schedule": repeat a missed week, copy make-up sessions into
+  // another week, pause (push everything back N days), or skip an upcoming
+  // week. Each shows a preview computed by the same pure function the server
+  // runs (programEdit.js); confirming needs a value typed back, and a
+  // successful change offers one-tap undo (it's saved as a new version).
+  function adjustFormHTML(id) {
+    const o = repeatOptions(rawProgram);
+    if (!o.ok) return `<div class="update-form" id="adjustForm-${id}" hidden><p class="note-muted">${esc(o.reason)}</p></div>`;
+    const weekOpts = (list, sel) => list.map(w => `<option value="${w.n}"${w.n === sel ? " selected" : ""}>Week ${w.n} · ${esc(w.phase)}${w.n === o.current ? " (this week)" : ""}</option>`).join("");
+    return `<div class="update-form" id="adjustForm-${id}" hidden>
+      <label class="lab" for="adjAction-${id}" style="margin-top:12px">What do you need?</label>
+      <div class="field"><select id="adjAction-${id}">
+        <option value="repeat-week">Repeat a missed week (or some of it)</option>
+        <option value="copy-sessions">Add make-up sessions to another week</option>
+        <option value="pause">Pause the schedule (sick, travel)</option>
+        <option value="skip-week"${o.upcoming.length ? "" : " disabled"}>Skip an upcoming week</option>
+      </select></div>
+      <div id="adjSource-${id}">
+        <label class="lab" for="adjSrc-${id}" style="margin-top:12px">Which week did you miss?</label>
+        <div class="field"><select id="adjSrc-${id}">${weekOpts(o.sources, o.current)}</select></div>
+        <fieldset class="rep-set"><legend class="lab">Which sessions</legend>
+          <label id="adjAllLbl-${id}"><input type="radio" name="adjWhat-${id}" value="all" checked> The whole week</label>
+          <label><input type="radio" name="adjWhat-${id}" value="some"> Only some sessions</label>
+          <div id="adjKeys-${id}" hidden></div>
+        </fieldset>
+      </div>
+      <div id="adjTarget-${id}" hidden>
+        <label class="lab" for="adjTgt-${id}" style="margin-top:12px">Add them to which week?</label>
+        <div class="field"><select id="adjTgt-${id}">${weekOpts(o.targets, o.next ?? o.current)}</select></div>
+      </div>
+      <div id="adjDays-${id}" hidden>
+        <label class="lab" for="adjDaysIn-${id}" style="margin-top:12px">Pause for how many days?</label>
+        <div class="field"><input id="adjDaysIn-${id}" type="number" min="1" max="60" value="7" inputmode="numeric"></div>
+      </div>
+      <div id="adjWeek-${id}" hidden>
+        <label class="lab" for="adjWeekIn-${id}" style="margin-top:12px">Which upcoming week?</label>
+        <div class="field"><select id="adjWeekIn-${id}">${weekOpts(o.upcoming, null)}</select></div>
+      </div>
+      <div class="note-muted" id="adjPreview-${id}" aria-live="polite" style="margin-top:12px"></div>
+      <label class="lab" for="adjConfirm-${id}" style="margin-top:12px" id="adjConfirmLab-${id}"></label>
+      <div class="field"><input id="adjConfirm-${id}" autocomplete="off" inputmode="numeric"></div>
+      <p class="error-box" id="adjErrors-${id}" role="alert" hidden></p>
+      <button type="button" class="primary" id="adjSubmit-${id}" disabled>Apply change</button>
+      <p class="note-muted">Saved as a new program version, so nothing is overwritten and you can undo it right after. Your logged sessions are never touched.</p>
+    </div>`;
+  }
+
+  function wireAdjustForm(id) {
+    const q = s => document.getElementById(`${s}-${id}`);
+    q("repeat").onclick = () => { q("adjustForm").hidden = !q("adjustForm").hidden; };
+    const o = repeatOptions(rawProgram);
+    if (!o.ok) return;
+    const form = q("adjustForm");
+    const action = () => q("adjAction").value;
+    const what = () => (form.querySelector(`input[name="adjWhat-${id}"]:checked`) || {}).value;
+    const num = el => Number(el.value);
+    let lastSig = "";
+
+    function renderKeys() {
+      const info = o.sources.find(s => s.n === num(q("adjSrc")));
+      q("adjKeys").innerHTML = info.sessions.map(s => `<label class="rep-key"><input type="checkbox" value="${esc(s.key)}"> ${esc(s.key)} · ${esc(s.title)}</label>`).join("");
+      q("adjKeys").querySelectorAll("input").forEach(cb => cb.onchange = update);
+    }
+    // Builds the request for the chosen action, plus the value to type back.
+    function params() {
+      const a = action();
+      const keys = what() === "all" ? null : Array.from(q("adjKeys").querySelectorAll("input:checked")).map(cb => cb.value);
+      if (a === "repeat-week") return { p: { action: a, source: num(q("adjSrc")), sessions: keys }, confirm: num(q("adjSrc")), need: keys && !keys.length };
+      if (a === "copy-sessions") return { p: { action: a, source: num(q("adjSrc")), sessions: keys, target: num(q("adjTgt")) }, confirm: num(q("adjTgt")), need: !keys || !keys.length };
+      if (a === "pause") return { p: { action: a, days: num(q("adjDaysIn")) }, confirm: num(q("adjDaysIn")) };
+      return { p: { action: a, week: num(q("adjWeekIn")) }, confirm: num(q("adjWeekIn")) };
+    }
+    function update() {
+      const a = action();
+      const usesSource = a === "repeat-week" || a === "copy-sessions";
+      q("adjSource").hidden = !usesSource;
+      q("adjTarget").hidden = a !== "copy-sessions";
+      q("adjDays").hidden = a !== "pause";
+      q("adjWeek").hidden = a !== "skip-week";
+      // make-up sessions are always a chosen subset
+      q("adjAllLbl").hidden = a === "copy-sessions";
+      if (a === "copy-sessions") form.querySelector(`input[name="adjWhat-${id}"][value="some"]`).checked = true;
+      q("adjKeys").hidden = what() !== "some";
+      const btn = q("adjSubmit"), prev = q("adjPreview"), lab = q("adjConfirmLab"), inp = q("adjConfirm");
+      btn.disabled = true; lab.textContent = "";
+      let pr; try { pr = params(); } catch (e) { return; }
+      const sig = JSON.stringify(pr.p);
+      if (sig !== lastSig) { inp.value = ""; lastSig = sig; }
+      if (pr.need) { prev.textContent = "Tick the sessions you missed."; return; }
+      try {
+        const r = applyAdjustment(rawProgram, pr.p);
+        prev.innerHTML = `<strong>What will change</strong><br>${r.lines.map(esc).join("<br>")}`;
+        lab.textContent = `Type ${pr.confirm} to confirm`;
+        inp.oninput = () => { btn.disabled = inp.value.trim() !== String(pr.confirm); };
+        btn.disabled = inp.value.trim() !== String(pr.confirm);
+      } catch (e) {
+        prev.textContent = e instanceof RepeatError ? e.message : "Couldn't work out that change.";
+      }
+    }
+    renderKeys(); update();
+    q("adjAction").onchange = update;
+    q("adjSrc").onchange = () => { renderKeys(); update(); };
+    [q("adjTgt"), q("adjWeekIn")].forEach(el => { el.onchange = update; });
+    q("adjDaysIn").oninput = update;
+    form.querySelectorAll(`input[type="radio"]`).forEach(r => r.onchange = update);
+
+    q("adjSubmit").onclick = async () => {
+      const errBox = q("adjErrors"), btn = q("adjSubmit");
+      errBox.hidden = true; btn.disabled = true; btn.textContent = "Saving…";
+      try {
+        const res = await fetch(`/api/programs/${encodeURIComponent(id)}/adjust`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(params().p),
+        });
+        if (res.status === 401) { showFormError(errBox, "Signed out — reload the page to sign back in."); return; }
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) { showFormError(errBox, [body.error, ...(body.details || [])].filter(Boolean).join("\n") || "Couldn't save the change.", body.error || "Couldn't save the change."); return; }
+        form.innerHTML = `<p><strong>Done.</strong> ${esc(body.summary)}.</p>
+          <p class="note-muted">Saved as version ${body.versionNo}.</p>
+          <button type="button" class="primary" id="adjReload-${id}">Reload to see it</button>
+          <button type="button" class="link-btn" id="adjUndo-${id}">Undo</button>
+          <p class="error-box" id="adjUndoErr-${id}" role="alert" hidden></p>`;
+        q("adjReload").onclick = () => location.reload();
+        q("adjUndo").onclick = async () => {
+          const u = await fetch(`/api/programs/${encodeURIComponent(id)}/revert`, {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ toVersion: body.versionNo - 1 }),
+          });
+          if (u.ok) { toast("Undone — reloading…"); setTimeout(() => location.reload(), 600); return; }
+          const ub = await u.json().catch(() => ({}));
+          showFormError(q("adjUndoErr"), ub.error || "Couldn't undo.", ub.error || "Couldn't undo.");
+        };
+      } catch (e) {
+        showFormError(errBox, "Network error — check your connection and try again.");
+      } finally {
+        if (btn.isConnected) { btn.textContent = "Apply change"; update(); }
+      }
+    };
+  }
+
   async function loadProgramList(box) {
     box.innerHTML = `<p class="note-muted">Loading…</p>`;
     let programs;
@@ -1156,11 +1297,13 @@ async function resolveProgram() {
       row.innerHTML = `<div class="b" style="padding:12px 14px">
         <p><span class="x">${esc(p.name)}</span>${p.sport ? ` · ${esc(p.sport)}` : ""}</p>
         <p class="progress">${esc(p.status)} · v${p.versionCount}${p.startDate ? ` · starts ${esc(p.startDate)}` : ""}</p>
-        ${isCurrent ? `<button type="button" class="link-btn" id="update-${esc(p.id)}">Update</button>` : `<button type="button" class="link-btn" data-activate="${esc(p.id)}">Activate</button>`}
+        ${isCurrent ? `<button type="button" class="link-btn" id="update-${esc(p.id)}">Update</button>${programMeta.programId === p.id && rawProgram ? ` <button type="button" class="link-btn" id="repeat-${esc(p.id)}">Adjust schedule</button>` : ""}` : `<button type="button" class="link-btn" data-activate="${esc(p.id)}">Activate</button>`}
         ${isCurrent ? programUpdateFormHTML(esc(p.id)) : ""}
+        ${isCurrent && programMeta.programId === p.id && rawProgram ? adjustFormHTML(esc(p.id)) : ""}
       </div>`;
       box.appendChild(row);
       if (isCurrent) wireProgramUpdateForm(p.id);
+      if (isCurrent && programMeta.programId === p.id && rawProgram) wireAdjustForm(p.id);
     });
     box.querySelectorAll("[data-activate]").forEach(btn => btn.onclick = async () => {
       btn.disabled = true; btn.textContent = "Activating…";

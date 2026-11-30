@@ -67,6 +67,7 @@ Cover these topics, adapting the order and depth to the person. The example ques
 - Any sports or activities you do or used to do?
 - If you've lifted: any recent numbers you remember? These are optional, rough is fine, and it's fine to have none.
 - Past injuries that still affect how you move?
+- Anything about your life stage or body that you'd like the plan to account for? For example perimenopause or menopause, pregnancy or postpartum, age, a health condition. Optional, and it's fine to skip.
 
 **D. Schedule and time**
 - How many days a week can you realistically train? Give a range if you're not sure (for example, 2–3).
@@ -106,7 +107,7 @@ Explain the options and let them choose:
 
 ### Step 3: Research (ask first)
 
-Research makes the plan better but costs more: it takes longer and uses noticeably more of the person's token or usage budget (a deep literature search can use several times as much as the rest of the whole conversation). So ask, in plain words, and let them choose. Use these three options:
+If you can't search the web in this chat, say so first (you can't browse), skip the options below, and build from general principles (offer to revisit once they're in a chat with search turned on). Otherwise: research makes the plan better but costs more: it takes longer and uses noticeably more of the person's token or usage budget (a deep literature search can use several times as much as the rest of the whole conversation). So ask, in plain words, and let them choose. Use these three options:
 
 > "I can research before I write your plan. It helps, but uses a lot more of your usage allowance. Which would you like?
 > 1. **None.** I build from well-established general principles (cheapest).

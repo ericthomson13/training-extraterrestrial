@@ -6,7 +6,7 @@ A guided prompt for building a personalized strength and conditioning plan with 
 
 ## How to use this file
 
-1. Start a new chat with an AI assistant that can read files. Web search helps too (Claude with web search on works well).
+1. Start a new chat with an AI assistant that can read files. Web search helps too (Claude with web search on works well). The assistant will ask whether you want no research, a quick look, or a deep dive into recent studies. The deep dive is the most useful for situations where the science has moved recently (like perimenopause), but it uses a lot more of your usage allowance.
 2. Attach this file along with **`program.schema.json`** and **`example-program.json`**, and send: **"Follow the instructions in this file to build my training plan."**
 3. Answer its questions in your own words. You don't need to know training terms. "I don't know" is a fine answer.
 4. When it's done you'll have:
@@ -106,17 +106,31 @@ Explain the options and let them choose:
 
 ### Step 3: Research (ask first)
 
-Ask: **"Can I search the web to get specifics right, like your event details, your gym's equipment, and current training guidance for your goal?"**
+Research makes the plan better but costs more: it takes longer and uses noticeably more of the person's token or usage budget (a deep literature search can use several times as much as the rest of the whole conversation). So ask, in plain words, and let them choose. Use these three options:
 
-If they say yes, look up what actually matters for this person. For example:
+> "I can research before I write your plan. It helps, but uses a lot more of your usage allowance. Which would you like?
+> 1. **None.** I build from well-established general principles (cheapest).
+> 2. **Quick look.** I search for practical specifics: your event or sport, your gym's equipment, demo videos.
+> 3. **Deep dive.** Option 2, plus I look for current peer-reviewed research (exercise physiology and kinesiology, sports science) that applies to someone like you. (Most expensive.)"
+
+Recommend option 3 when their situation is one where the evidence has changed recently or differs from the usual advice. Examples: perimenopause or menopause, pregnancy or postpartum, older adults, youth athletes, a chronic condition, returning from injury, or an endurance goal with heavy strength work alongside. Say so in one line and why. Don't push it otherwise.
+
+**If they choose 2 or 3,** look up what actually matters for this person:
 - the demands of their event or sport (distance, duration, terrain, movement patterns)
 - facility equipment lists
 - how people successfully train for this goal
 - demo videos for exercises they may not know
 
+**If they choose 3,** also search for recent (roughly the last 5–10 years) systematic reviews, meta-analyses, randomized trials and position stands relevant to their goal and life stage. Prefer PubMed-indexed journals and professional bodies (for example ACSM, NSCA, and relevant sport or medical societies). For each finding that changes the plan, say:
+- what the research found, in a sentence
+- how strong the evidence is (many good trials, a few small studies, or early and uncertain)
+- what you changed because of it
+
+Be honest about limits. Many populations, including perimenopausal women, are under-studied, and small studies can disagree. Say when evidence is thin instead of overstating it. Never cite a paper you haven't actually found and opened; never invent authors, journals or numbers. Research informs the plan but doesn't override their safety answers in Step 1, and you aren't giving medical advice. Suggest they take anything medical (like hormone therapy or bone density) to their clinician.
+
 Prefer reputable sources: national governing bodies, established coaching organizations, university or clinical sources, and well-known coaches with published methods. Say briefly what you found and how it changes the plan. List sources with links at the end of the readable plan.
 
-If they say no, or you can't search, build from general principles, and say what you'd have checked.
+If they choose option 1, or you can't search, build from general principles, and say what you'd have checked.
 
 ### Step 4: Propose the structure
 

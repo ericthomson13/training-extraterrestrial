@@ -1,6 +1,6 @@
 /* Offline cache. Network first (2.5 s) so program updates arrive; cached copy when the gym has no signal. */
-const CACHE = "ssl-v4"; // bumped: repeat-a-missed-week (programEdit.js)
-const FILES = ["./", "index.html", "app.js", "program.js", "programEngine.js", "programEdit.js", "legacyProgramAdapter.js", "sync.js", "manifest.webmanifest", "favicon.svg", "icon-192.png", "icon-512.png"];
+const CACHE = "ssl-v5"; // bumped: PWA install polish (apple-touch-icon, manifest icons)
+const FILES = ["./", "index.html", "app.js", "program.js", "programEngine.js", "programEdit.js", "legacyProgramAdapter.js", "sync.js", "manifest.webmanifest", "favicon.svg", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", e => {

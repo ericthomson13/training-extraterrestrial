@@ -18,13 +18,15 @@ browser/HTTP/service-worker layer vitest can't reach.
 ```
 npm run test:e2e        # headless, once
 npm run test:e2e:ui     # Playwright's interactive UI mode
+E2E_PORT=9000 npm run test:e2e   # serve on another port (default 8788)
 ```
 
 Requires `.dev.vars` to exist locally (copy `.dev.vars.example`) with
 `ENVIRONMENT=development`. `playwright.config.js`'s `webServer` starts the dev
 server itself (`npm run d1:migrate:local && wrangler pages dev`), so you don't
-need one already running — though if you do (`npm run dev`), Playwright
-reuses it instead of starting a second one.
+need one already running. A server already listening on the port is an
+error unless you opt in with `E2E_REUSE_SERVER=1` (e.g. `npm run dev -- --port=8788`
+in another terminal), in which case Playwright reuses it instead of starting a second one.
 
 ## Service workers are blocked
 

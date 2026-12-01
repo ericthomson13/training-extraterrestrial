@@ -6,6 +6,12 @@
 // header (see functions/api/_middleware.js), never Eric's real DEV_USER_EMAIL
 // identity, so tests can't collide with each other or with real local data.
 import { defineConfig, devices } from "@playwright/test";
+import { portFromEnv, reuseServer } from "./scripts/e2e-port.mjs";
+
+// Port defaults to 8788; override with E2E_PORT. Locally, a server already on the
+// port is reused only with E2E_REUSE_SERVER=1 (CI never reuses).
+const port = portFromEnv("E2E_PORT", 8788);
+const baseURL = `http://localhost:${port}`;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -14,14 +20,14 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : [["list"]],
   use: {
-    baseURL: "http://localhost:8788",
+    baseURL,
     trace: "retain-on-failure",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
-    command: "npm run d1:migrate:local && npx wrangler pages dev public --port=8788",
-    url: "http://localhost:8788",
-    reuseExistingServer: !process.env.CI,
+    command: `node scripts/assert-port-free.mjs ${port} E2E_PORT && npm run d1:migrate:local && npx wrangler pages dev public --port=${port}`,
+    url: baseURL,
+    reuseExistingServer: !process.env.CI && reuseServer,
     timeout: 60_000,
     stdout: "pipe",
     stderr: "pipe",

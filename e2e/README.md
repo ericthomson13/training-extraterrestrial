@@ -24,8 +24,8 @@ E2E_PORT=9000 npm run test:e2e   # serve on another port (default 8788)
 Requires `.dev.vars` to exist locally (copy `.dev.vars.example`) with
 `ENVIRONMENT=development`. `playwright.config.js`'s `webServer` starts the dev
 server itself (`npm run d1:migrate:local && wrangler pages dev`), so you don't
-need one already running. A server already listening on the port is an
-error unless you opt in with `E2E_REUSE_SERVER=1` (e.g. `npm run dev -- --port=8788`
+need one already running. Anything already listening on the port (HTTP or not) makes
+Playwright refuse to start at once, unless you opt in with `E2E_REUSE_SERVER=1` (e.g. `npm run dev -- --port=8788`
 in another terminal), in which case Playwright reuses it instead of starting a second one.
 
 ## Service workers are blocked

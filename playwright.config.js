@@ -25,8 +25,10 @@ export default defineConfig({
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
-    command: `node scripts/assert-port-free.mjs ${port} E2E_PORT && npm run d1:migrate:local && npx wrangler pages dev public --port=${port}`,
-    url: baseURL,
+    command: `npm run d1:migrate:local && npx wrangler pages dev public --port=${port}`,
+    // `port` (a TCP check) rather than `url`: any existing listener, HTTP or silent, makes Playwright
+    // refuse to start at once (before the D1 migration) instead of hanging on an HTTP probe.
+    port,
     reuseExistingServer: !process.env.CI && reuseServer,
     timeout: 60_000,
     stdout: "pipe",

@@ -19,9 +19,17 @@ async function seedEntry(request, userEmail, over) {
 }
 const serverSessions = async (request, userEmail) =>
   (await (await request.get("/api/sessions", { headers: { "X-Test-User-Email": userEmail } })).json()).sessions;
+// Waits for app.js to finish booting: it awaits /api/programs/current before
+// wiring the nav buttons and doing its first render(), while sync.js (loaded
+// earlier) can already report "Synced". Until that first render() the nav has
+// no click handlers, so an early nav click is silently dropped. The
+// non-current nav buttons only get aria-current="false" from render().
+const booted = (page) =>
+  expect(page.locator('.nav button[data-view="log"]')).toHaveAttribute("aria-current", "false");
 // Waits out startup's own migrate + first pull, so a test's held/slow pull
 // can't be confused with (or merged into) that one.
 const synced = async (page) => {
+  await booted(page);
   await page.evaluate(() => window.SYNC.ready);
   await expect(page.locator("#syncStatus")).toHaveText("Synced");
 };
@@ -62,6 +70,7 @@ test.describe("editing a saved entry", () => {
 
     // and it's what History shows after a reload
     await page.reload();
+    await booted(page);
     await page.locator('.nav button[data-view="log"]').click();
     await page.locator("details.entry").first().locator("summary").click();
     await expect(page.locator("details.entry").first()).toContainText("BW 201.5");

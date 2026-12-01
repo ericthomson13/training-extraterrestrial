@@ -55,6 +55,14 @@ async function resolveProgram() {
 
 (async function () {
   "use strict";
+  // Wire the nav buttons BEFORE awaiting the program fetch: a tap during that
+  // window used to hit a button with no handler and was silently dropped. Until
+  // the app has booted we only record the latest tapped view; the first render
+  // applies it, and `onNav` (set below) takes over for later taps.
+  let navIntent = null, onNav = null;
+  document.querySelectorAll(".nav button").forEach(b => b.onclick = () => {
+    if (onNav) onNav(b.dataset.view); else navIntent = b.dataset.view;
+  });
   const { content: rawProgram, meta: programMeta } = await resolveProgram();
   // Optional sections default to empty so the rest of the app can index into
   // them unconditionally (see program.schema.json's required list).
@@ -225,7 +233,7 @@ async function resolveProgram() {
   }
 
   /* ---------- UI state ---------- */
-  let view = P ? "session" : "start";
+  let view = navIntent || (P ? "session" : "start"); // navIntent: a nav tap made while the program was loading
   let selKey = null;
   const loggedIds = () => new Set(getLog().map(e => e.sessionId));
   // How many times each session has been saved (a repeat is a separate entry).
@@ -1442,7 +1450,7 @@ async function resolveProgram() {
     if (retry) retry.hidden = !failing;
   }
   window.addEventListener("ssl:sync-state", applySyncLock);
-  document.querySelectorAll(".nav button").forEach(b => b.onclick = () => { view = b.dataset.view; render(); window.scrollTo(0, 0); });
+  onNav = v => { view = v; render(); window.scrollTo(0, 0); };
   // a background sync pull merged in data from another device; re-render
   // unless we're mid-session (a live re-render there would drop focus/typing)
   window.addEventListener("ssl:data-updated", () => { if (view !== "session") render(); });

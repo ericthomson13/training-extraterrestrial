@@ -303,3 +303,22 @@ test.describe("sync failure on save", () => {
     await expect(page.locator("#saveBtn")).not.toContainText("sync failing");
   });
 });
+
+// Regression: app.js used to await /api/programs/current before wiring the nav
+// buttons, so a tap during that fetch was silently dropped. Deliberately does
+// NOT use booted(): it must click while the program request is still pending.
+test.describe("app startup", () => {
+  test("a nav tap while the program is still loading is applied after load", async ({ page, request, userEmail }) => {
+    await createAndActivateProgram(request, userEmail, { content: program() });
+    await page.route("**/api/programs/current", async (route) => {
+      await new Promise((r) => setTimeout(r, 1500));
+      await route.continue();
+    });
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    const log = page.locator('.nav button[data-view="log"]');
+    await log.click(); // program fetch is still held; the app has not rendered yet
+    await expect(log).toHaveAttribute("aria-current", "true", { timeout: 10_000 });
+    await expect(page.locator('.nav button[data-view="session"]')).toHaveAttribute("aria-current", "false");
+    await expect(page.locator("#app")).toContainText(/history|log/i);
+  });
+});

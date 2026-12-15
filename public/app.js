@@ -452,6 +452,15 @@ async function resolveProgram() {
     });
     updateProgress(s, d);
 
+    // Resuming a session (reload, or back from another tab): the warm-up is
+    // already collapsed when d.warmDone, so open the first unfinished exercise
+    // instead of leaving every card closed. No scroll -- the page is just
+    // loading, and jumping would fight the browser's own scroll restoration.
+    if (d.warmDone) {
+      const first = Array.from(wrap.children).find(c => c.tagName === "DETAILS" && !c.classList.contains("done"));
+      if (first) first.open = true;
+    }
+
     const warmDone = $("#warmDone");
     if (warmDone) warmDone.onclick = () => {
       $("#warm").open = false;

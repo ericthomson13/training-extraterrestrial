@@ -73,6 +73,45 @@ export function nextUp(content, log, now = new Date()) {
   return { week: order[start], key: sessionKeysFor(content, order[start])[0] ?? null };
 }
 
+// The lift behind an exercise name, so "RFESS", "RFESS, 3 s lower" and
+// "RFESS 8RM (lb per DB)" all count as the same movement when looking up what
+// you lifted last time. Lowercases, drops parentheticals and anything after a
+// comma, and removes "8RM"-style test markers.
+export function baseExerciseName(name) {
+  return String(name ?? "")
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, " ")
+    .split(",")[0]
+    .replace(/\b\d+\s*rm\b/g, " ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+// Most recent logged set for an exercise (heaviest set of its latest session).
+// Matches the exact name first, then the base name -- so pairing an exercise
+// into a superset or a program renaming a variant doesn't lose its history.
+// (Not the video key: different movements share a video.)
+// Returns { date, set, name } or null.
+export function findLastLogged(log, name, excludeId = null) {
+  const base = baseExerciseName(name);
+  const rank = (it) => (it.name === name ? 2 : base && baseExerciseName(it.name) === base ? 1 : 0);
+  for (let j = log.length - 1; j >= 0; j--) {
+    const e = log[j];
+    if (e.id === excludeId) continue;
+    let best = null;
+    for (const it of e.items) {
+      const r = rank(it);
+      if (!r || (best && best.r >= r)) continue;
+      const done = it.sets.filter((x) => x.load || x.reps);
+      if (done.length) best = { r, it, done };
+    }
+    if (!best) continue;
+    const top = best.done.reduce((a, b) => ((+b.load || 0) > (+a.load || 0) ? b : a));
+    return { date: e.date, set: top, name: best.it.name };
+  }
+  return null;
+}
+
 export function periodMeta(content, n) {
   return content.periods.find((p) => p.n === n) || null;
 }

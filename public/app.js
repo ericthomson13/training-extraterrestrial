@@ -3,7 +3,7 @@
    browser (localStorage); Export sends it to Claude, who updates the program,
    which lives in D1, with the static program.js kept only as an offline/
    emergency-rollback fallback for the original ski program. */
-import { currentPeriod, getSession as engineGetSession, nextUp as engineNextUp, periodEnd, periodPhase, periodStart, sessionKeysFor } from "./programEngine.js";
+import { currentPeriod, findLastLogged, getSession as engineGetSession, nextUp as engineNextUp, periodEnd, periodPhase, periodStart, sessionKeysFor } from "./programEngine.js";
 import { RepeatError, applyAdjustment, repeatOptions, shiftDraftKeys } from "./programEdit.js";
 import { transformLegacyProgram } from "./legacyProgramAdapter.js";
 
@@ -147,19 +147,7 @@ async function resolveProgram() {
     const m = getMax(it.lift);
     return m ? r5(m.v * it.pct) : null;
   }
-  function lastFor(name, excludeId) {
-    const log = getLog();
-    for (let j = log.length - 1; j >= 0; j--) {
-      const e = log[j]; if (e.id === excludeId) continue;
-      const it = e.items.find(x => x.name === name);
-      if (!it) continue;
-      const done = it.sets.filter(s => s.load || s.reps);
-      if (!done.length) continue;
-      const top = done.reduce((a, b) => (+b.load || 0) > (+a.load || 0) ? b : a);
-      return { date: e.date, set: top };
-    }
-    return null;
-  }
+  const lastFor = (name, excludeId) => findLastLogged(getLog(), name, excludeId);
   const num = v => { const n = parseFloat(v); return isFinite(n) ? n : null; };
 
   /* ---------- progress + PRs ---------- */
@@ -525,7 +513,7 @@ async function resolveProgram() {
         <div class="meta">
           ${tgt ? `<span class="tag target">Target ${tgt} ${UNIT}</span>` : ""}
           ${it.lift && it.pct && !maxInfo ? `<span class="tag">Target appears after your Week 1 test</span>` : ""}
-          ${last ? `<span class="tag">Last: ${esc([last.set.load && last.set.load + " " + UNIT, last.set.reps && last.set.reps + (it.u ? " " + it.u : ""), last.set.rpe && "@" + last.set.rpe].filter(Boolean).join(" × "))} · ${fmt(parseISO(last.date))}</span>` : ""}
+          ${last ? `<span class="tag">Last: ${esc([last.set.load && last.set.load + " " + UNIT, last.set.reps && last.set.reps + (it.u ? " " + it.u : ""), last.set.rpe && "@" + last.set.rpe].filter(Boolean).join(" × "))} · ${fmt(parseISO(last.date))}${last.name !== it.name ? ` (as ${esc(last.name)})` : ""}</span>` : ""}
         </div>
         ${it.n ? `<div class="cue">${esc(it.n)}</div>` : ""}
         ${it.circuit ? `<div class="cue">${esc(P.circuits[it.circuit])}</div>` : ""}
@@ -661,7 +649,7 @@ async function resolveProgram() {
           <div class="meta">
             ${tgt ? `<span class="tag target">Target ${tgt} ${UNIT}</span>` : ""}
             ${it.lift && it.pct && !maxInfo ? `<span class="tag">Target appears after your Week 1 test</span>` : ""}
-            ${last ? `<span class="tag">Last: ${esc([last.set.load && last.set.load + " " + UNIT, last.set.reps && last.set.reps + (it.u ? " " + it.u : ""), last.set.rpe && "@" + last.set.rpe].filter(Boolean).join(" × "))} · ${fmt(parseISO(last.date))}</span>` : ""}
+            ${last ? `<span class="tag">Last: ${esc([last.set.load && last.set.load + " " + UNIT, last.set.reps && last.set.reps + (it.u ? " " + it.u : ""), last.set.rpe && "@" + last.set.rpe].filter(Boolean).join(" × "))} · ${fmt(parseISO(last.date))}${last.name !== it.name ? ` (as ${esc(last.name)})` : ""}</span>` : ""}
           </div>
           ${it.n ? `<div class="cue">${esc(it.n)}</div>` : ""}
           ${it.circuit ? `<div class="cue">${esc(P.circuits[it.circuit])}</div>` : ""}

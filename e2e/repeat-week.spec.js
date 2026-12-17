@@ -103,3 +103,19 @@ test("pausing and skipping from the UI change the schedule", async ({ page, requ
   program = await current(request, userEmail);
   expect(program.content.periods.map((p) => p.n)).toEqual([1, 2, 3]);
 });
+
+test("a session logged ahead follows its week when a week is repeated, and a skip over a logged week is refused", async ({ request, userEmail }) => {
+  const programId = await createAndActivateProgram(request, userEmail, { name: "Remap", content: fourWeeks() });
+  const post = (body) => request.post(`/api/programs/${programId}/adjust`, { headers: H(userEmail), data: body });
+  const log = async () => (await (await request.get("/api/sessions", { headers: H(userEmail) })).json()).sessions;
+  const entry = (week) => ({ id: `${isoDaysAgo(0)}-w${week}-A-x`, sessionId: `w${week}-A`, date: isoDaysAgo(0), week, key: "A", title: "Day A", items: [] });
+  await request.post("/api/sessions", { headers: H(userEmail), data: entry(3) });
+
+  // Week 3 is logged, so skipping it is refused.
+  expect((await post({ action: "skip-week", week: 3 })).status()).toBe(422);
+
+  // Repeating week 2 inserts a new week 3; the entry for old week 3 becomes week 4.
+  expect((await post({ action: "repeat-week", source: 2 })).status()).toBe(201);
+  const [e] = await log();
+  expect(e).toMatchObject({ week: 4, sessionId: "w4-A", key: "A" });
+});

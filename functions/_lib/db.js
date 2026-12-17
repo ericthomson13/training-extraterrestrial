@@ -38,6 +38,22 @@ export async function listSessions(db, userEmail, since) {
   return results.map(rowToEntry);
 }
 
+// Re-points entries at new week numbers (id is left alone -- it's opaque and
+// other devices key on it). Bumping updated_at lets clients pull the change;
+// one batch so it's all-or-nothing. `updates` items: { id, week, sessionId? }.
+export async function remapSessionWeeks(db, userEmail, updates) {
+  if (!updates.length) return;
+  await db.batch(
+    updates.map((u) =>
+      u.sessionId === undefined
+        ? db.prepare(`UPDATE session_log SET week = ?, updated_at = datetime('now') WHERE user_email = ? AND id = ?`).bind(String(u.week), userEmail, u.id)
+        : db
+            .prepare(`UPDATE session_log SET week = ?, body = json_set(body, '$.sessionId', ?), updated_at = datetime('now') WHERE user_email = ? AND id = ?`)
+            .bind(String(u.week), u.sessionId, userEmail, u.id),
+    ),
+  );
+}
+
 export async function deleteSession(db, userEmail, id) {
   await db.prepare(`DELETE FROM session_log WHERE user_email = ? AND id = ?`).bind(userEmail, id).run();
 }

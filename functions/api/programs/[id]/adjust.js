@@ -1,7 +1,7 @@
-import { addProgramVersion, getLatestVersion, getProgramOwner, listSessions } from "../../../_lib/db.js";
+import { addProgramVersion, getLatestVersion, getProgramOwner, listSessions, remapSessionWeeks } from "../../../_lib/db.js";
 import { validateProgram } from "../../../_lib/programValidator.js";
 import { findUpdateViolations } from "../../../_lib/programLock.js";
-import { RENUMBERING_ACTIONS, loggedAheadMessage, loggedAheadWeeks } from "../../../_lib/logGuard.js";
+import { planLogRemap } from "../../../_lib/logGuard.js";
 import { ACTIONS, RepeatError, applyAdjustment } from "../../../../public/programEdit.js";
 
 // Schedule adjustments (repeat a week, copy make-up sessions, pause, skip a
@@ -28,11 +28,6 @@ export async function onRequestPost(context) {
   const previous = await getLatestVersion(context.env.DB, programId);
   if (!previous) return Response.json({ error: "Program not found" }, { status: 404 });
 
-  if (RENUMBERING_ACTIONS.includes(action)) {
-    const ahead = loggedAheadWeeks(previous, await listSessions(context.env.DB, context.data.userEmail));
-    if (ahead.length) return Response.json({ error: loggedAheadMessage(ahead) }, { status: 422 });
-  }
-
   let result;
   try {
     result = applyAdjustment(previous, { action, source, keys: sessions ?? null, target, days, week });
@@ -49,10 +44,23 @@ export async function onRequestPost(context) {
     return Response.json({ error: "That change would produce an invalid program", details: [...errors, ...lockErrors] }, { status: 422 });
   }
 
+  // Keep logged entries attached to their own sessions when weeks renumber.
+  const plan = planLogRemap(action, previous, await listSessions(context.env.DB, context.data.userEmail), { week });
+  if (plan.blocked) return Response.json({ error: plan.blocked }, { status: 422 });
+  try {
+    await remapSessionWeeks(context.env.DB, context.data.userEmail, plan.updates);
+  } catch (e) {
+    return Response.json({ error: "Could not save the change" }, { status: 500 });
+  }
+
   try {
     const saved = await addProgramVersion(context.env.DB, programId, { content: result.content, changeSummary: result.summary });
     return Response.json({ ok: true, ...saved, summary: result.summary, lines: result.lines }, { status: 201 });
   } catch (e) {
+    // Roll the log back so it still matches the (unchanged) program.
+    try {
+      await remapSessionWeeks(context.env.DB, context.data.userEmail, plan.updates.map((u) => ({ id: u.id, week: u.from.week, sessionId: u.from.sessionId })));
+    } catch (e2) { /* nothing more to do; surfaced below */ }
     return Response.json({ error: "Could not save the change" }, { status: 500 });
   }
 }

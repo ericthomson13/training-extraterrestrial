@@ -10,6 +10,7 @@ import {
   listPrograms,
   listSessions,
   listTests,
+  remapSessionWeeks,
   upsertSession,
   upsertTest,
 } from "../functions/_lib/db.js";
@@ -237,5 +238,26 @@ describe("createProgram / addProgramVersion / activateProgram / listPrograms / g
     expect(programs.find((p) => p.id === "prog-list-other")).toBeUndefined();
     expect(programs.find((p) => p.id === "prog-list-2").versionCount).toBe(2);
     expect(programs.find((p) => p.id === "prog-list-1").versionCount).toBe(1);
+  });
+});
+
+describe("remapSessionWeeks", () => {
+  it("moves week and sessionId together, leaves the id, and is scoped to the user", async () => {
+    const mine = makeEntry({ id: "remap-1", week: 5, sessionId: "w5-A" });
+    const other = makeEntry({ id: "remap-1", week: 5, sessionId: "w5-A" });
+    await upsertSession(env.DB, "remap-me@example.com", mine);
+    await upsertSession(env.DB, "remap-other@example.com", other);
+    await remapSessionWeeks(env.DB, "remap-me@example.com", [{ id: "remap-1", week: 6, sessionId: "w6-A" }]);
+    const [m] = await listSessions(env.DB, "remap-me@example.com");
+    expect(m).toMatchObject({ id: "remap-1", week: 6, sessionId: "w6-A", key: "A", bw: "205" });
+    const [o] = await listSessions(env.DB, "remap-other@example.com");
+    expect(o).toMatchObject({ week: 5, sessionId: "w5-A" });
+  });
+  it("updates only the week when no sessionId is given, and no-ops on an empty list", async () => {
+    await upsertSession(env.DB, "remap-2@example.com", makeEntry({ id: "r2", week: 3, sessionId: "w3-A" }));
+    await remapSessionWeeks(env.DB, "remap-2@example.com", []);
+    await remapSessionWeeks(env.DB, "remap-2@example.com", [{ id: "r2", week: 4 }]);
+    const [e] = await listSessions(env.DB, "remap-2@example.com");
+    expect(e).toMatchObject({ week: 4, sessionId: "w3-A" });
   });
 });

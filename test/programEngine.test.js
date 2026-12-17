@@ -149,3 +149,31 @@ describe("currentPeriod across DST", () => {
     expect(_currentPeriod(c, new Date(2026, 10, 8, 0, 30))).toBe(5);
   });
 });
+
+describe("nextUp ongoing detection and edges", () => {
+  const base = () => ({
+    startDate: "2026-10-05",
+    periods: [{ n: 1, lengthDays: 7, phase: "p" }],
+    sessionTemplates: [{ key: "A", scope: { type: "period", n: 1 } }],
+  });
+  const after = new Date(2026, 11, 1);
+  it("with no ongoing phase, finishing the last week stays there instead of an empty ongoing", () => {
+    expect(_nextUp(base(), [{ week: 1, key: "A" }], after)).toEqual({ week: 1, key: "A" });
+  });
+  it("an ongoing template alone (no ongoingPeriod) counts as an ongoing phase", () => {
+    const c = base();
+    c.sessionTemplates.push({ key: "M", scope: { type: "ongoing" } });
+    expect(_nextUp(c, [{ week: 1, key: "A" }], after)).toEqual({ week: "ongoing", key: "M" });
+  });
+  it("an ongoingPeriod alone with no ongoing sessions is skipped over", () => {
+    const c = { ...base(), ongoingPeriod: { phase: "m" } };
+    expect(_nextUp(c, [], new Date(2026, 9, 6))).toEqual({ week: 1, key: "A" });
+    expect(_nextUp(c, [{ week: 1, key: "A" }], after)).toEqual({ week: "ongoing", key: null });
+  });
+  it("a program with nothing to open returns a null key", () => {
+    expect(_nextUp({ startDate: "2026-10-05", periods: [], sessionTemplates: [] }, [], after).key).toBeNull();
+  });
+  it("the first period's sessions are picked when its week is current", () => {
+    expect(_nextUp(base(), [], new Date(2026, 9, 5))).toEqual({ week: 1, key: "A" });
+  });
+});

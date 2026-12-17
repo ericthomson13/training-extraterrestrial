@@ -141,3 +141,20 @@ test("skip refusal points to Repeat a week, and undo of a renumbering edit is re
   expect(undo.status()).toBe(422);
   expect((await undo.json()).error).toContain("logged sessions in week 4");
 });
+
+test("repeating a week moves unfinished drafts with their week, so the new week starts empty", async ({ page, request, userEmail }) => {
+  const programId = await createAndActivateProgram(request, userEmail, { name: "Drafts", content: fourWeeks() });
+  await page.goto("/");
+  const draft = JSON.stringify({ items: [], bw: "", sore: null, notes: "week 3 draft" });
+  await page.evaluate((d) => { localStorage.setItem("ssl:draft:w3-A", d); localStorage.setItem("ssl:draft:w2-A", d); localStorage.setItem("ssl:draft:w4-B", d); }, draft);
+
+  await page.locator('.nav button[data-view="start"]').click();
+  await page.locator(`#repeat-${programId}`).click();
+  await page.locator(`#adjConfirm-${programId}`).fill("2");
+  await page.locator(`#adjSubmit-${programId}`).click();
+  await expect(page.locator(`#adjReload-${programId}`)).toBeVisible();
+
+  const keys = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("ssl:draft:")).sort());
+  // w2 (current week) stays; old w3 -> w4, old w4 -> w5; nothing left on the new w3.
+  expect(keys).toEqual(["ssl:draft:w2-A", "ssl:draft:w4-A", "ssl:draft:w5-B"]);
+});

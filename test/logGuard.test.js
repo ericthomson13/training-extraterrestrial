@@ -50,3 +50,49 @@ describe("planLogRemap", () => {
     expect(planLogRemap("repeat-week", c, [{ id: "x", week: 3, key: "A" }], {}, now).updates[0].sessionId).toBeUndefined();
   });
 });
+
+describe("logGuard exact behavior", () => {
+  it("returns nothing when there is no current period (empty program before its start)", () => {
+    const empty = { startDate: "2026-10-05", periods: [] };
+    expect(loggedAheadWeeks(empty, [e(3)], new Date(2026, 8, 1))).toEqual([]);
+    expect(planLogRemap("repeat-week", empty, [{ id: "x", week: 3, key: "A", sessionId: "w3-A" }], {}, new Date(2026, 8, 1))).toEqual({ blocked: null, updates: [] });
+  });
+  it("ignores non-integer and fractional weeks", () => {
+    expect(loggedAheadWeeks(c, [e("3"), e(3.5), e(null)], now)).toEqual([]);
+  });
+  it("has the full user-facing message", () => {
+    expect(loggedAheadMessage([3])).toBe("You've already logged sessions in week 3, which is ahead of the calendar. Changing the number of weeks would point those entries at the wrong week, so delete them first (or adjust after the calendar catches up).");
+  });
+  it("skip-week refusal message is exact", () => {
+    const r = planLogRemap("skip-week", c, [{ id: "c", week: 3, key: "A", sessionId: "w3-A" }], { week: 3 }, now);
+    expect(r.blocked).toBe("You've already logged sessions in week 3, so it can't be skipped. To redo that week, use Repeat a week instead.");
+  });
+  it("reports the shift it applied and rolls back with the old values", () => {
+    const rep = planLogRemap("repeat-week", c, [{ id: "c", week: 3, key: "A", sessionId: "w3-A" }], {}, now);
+    expect(rep.shift).toEqual({ after: 2, delta: 1 });
+    expect(rep.updates[0].from).toEqual({ week: 3, sessionId: "w3-A" });
+    const skip = planLogRemap("skip-week", c, [{ id: "d", week: 4, key: "A", sessionId: "w4-A" }], { week: 3 }, now);
+    expect(skip.shift).toEqual({ after: 3, delta: -1 });
+  });
+  it("only rewrites the leading w<n>- of the sessionId", () => {
+    const r = planLogRemap("repeat-week", c, [{ id: "c", week: 3, key: "A", sessionId: "w3-A-w3-x" }], {}, now);
+    expect(r.updates[0].sessionId).toBe("w4-A-w3-x");
+  });
+  it("leaves entries at or before the current week alone, and doesn't skip a week with no entries", () => {
+    expect(planLogRemap("repeat-week", c, [e(1), e(2)].map((x, i) => ({ ...x, id: String(i) })), {}, now).updates).toEqual([]);
+    expect(planLogRemap("skip-week", c, [{ id: "a", week: 1, key: "A" }], { week: 3 }, now).blocked).toBeNull();
+  });
+});
+
+describe("logGuard stragglers", () => {
+  const long = { startDate: "2026-01-05", periods: Array.from({ length: 14 }, (_, i) => ({ n: i + 1, lengthDays: 7 })) };
+  const wk2 = new Date(2026, 0, 14);
+  it("refuses a skip when ANY entry is in that week (not only when all are)", () => {
+    const log = [{ id: "a", week: 5, key: "A", sessionId: "w5-A" }, { id: "b", week: 6, key: "A", sessionId: "w6-A" }];
+    expect(planLogRemap("skip-week", long, log, { week: 5 }, wk2).blocked).toContain("week 5");
+  });
+  it("rewrites multi-digit week ids in full (w12 -> w13)", () => {
+    const r = planLogRemap("repeat-week", long, [{ id: "a", week: 12, key: "A", sessionId: "w12-A" }], {}, wk2);
+    expect(r.updates[0]).toMatchObject({ week: 13, sessionId: "w13-A" });
+  });
+});

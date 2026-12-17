@@ -18,7 +18,6 @@ export function loggedAheadMessage(weeks) {
 }
 
 // Edits that insert/remove a numbered week renumber later weeks.
-export const RENUMBERING_ACTIONS = ["repeat-week", "skip-week"];
 export const renumbers = (a, b) => a.periods.length !== b.periods.length;
 
 // Re-point already-logged entries at the week they now belong to when an edit

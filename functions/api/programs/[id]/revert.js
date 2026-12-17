@@ -1,5 +1,6 @@
-import { addProgramVersion, getProgramOwner } from "../../../_lib/db.js";
+import { addProgramVersion, getProgramOwner, listSessions } from "../../../_lib/db.js";
 import { getLatestVersion } from "../../../_lib/db.js";
+import { loggedAheadMessage, loggedAheadWeeks, renumbers } from "../../../_lib/logGuard.js";
 import { findUpdateViolations } from "../../../_lib/programLock.js";
 
 // Restores an earlier version's content as a NEW latest version (history is
@@ -26,6 +27,10 @@ export async function onRequestPost(context) {
   const lockErrors = findUpdateViolations(latest, content);
   if (lockErrors.length) {
     return Response.json({ error: "Can't undo: it would change weeks that already happened", details: lockErrors }, { status: 422 });
+  }
+  if (renumbers(latest, content)) {
+    const ahead = loggedAheadWeeks(latest, await listSessions(context.env.DB, context.data.userEmail));
+    if (ahead.length) return Response.json({ error: loggedAheadMessage(ahead) }, { status: 422 });
   }
   const saved = await addProgramVersion(context.env.DB, programId, { content, changeSummary: `Restored version ${toVersion}` });
   return Response.json({ ok: true, ...saved }, { status: 201 });

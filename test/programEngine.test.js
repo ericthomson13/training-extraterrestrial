@@ -104,3 +104,48 @@ describe("graceful handling of missing optional fields", () => {
     expect(s.items[0]).toMatchObject({ name: "Back squat", rx: "", sets: 1 });
   });
 });
+
+import { nextUp as _nextUp, currentPeriod as _currentPeriod } from "../public/programEngine.js";
+describe("nextUp", () => {
+  const mk = (extra = {}) => ({
+    startDate: "2026-10-05",
+    periods: [1, 2, 3].map((n) => ({ n, lengthDays: 7, phase: "p" })),
+    sessionTemplates: [
+      { key: "A", scope: { type: "periodRange", periods: [1, 2, 3] } },
+      { key: "B", scope: { type: "periodRange", periods: [1, 2, 3] } },
+      { key: "C", scope: { type: "periodRange", periods: [1, 2, 3] } },
+      { key: "D", scope: { type: "periodRange", periods: [1, 2, 3] } },
+    ],
+    ...extra,
+  });
+  const wk2 = new Date(2026, 9, 14);
+  const L = (week, ...keys) => keys.map((key) => ({ week, key }));
+  it("opens the first undone session, not the one after the last done (A, D done -> B)", () => {
+    expect(_nextUp(mk(), [...L(2, "A", "D")], wk2)).toEqual({ week: 2, key: "B" });
+  });
+  it("ignores skipped earlier weeks and later-logged weeks do not pull it forward", () => {
+    expect(_nextUp(mk(), L(1, "A"), wk2)).toEqual({ week: 2, key: "A" });
+  });
+  it("moves to the next week when the current one is complete", () => {
+    expect(_nextUp(mk(), L(2, "A", "B", "C", "D"), wk2)).toEqual({ week: 3, key: "A" });
+  });
+  it("stays on the current week when everything ahead is also done", () => {
+    const log = [1, 2, 3].flatMap((w) => L(w, "A", "B", "C", "D"));
+    expect(_nextUp(mk(), log, new Date(2026, 9, 21))).toEqual({ week: 3, key: "A" });
+  });
+  it("moves into the ongoing phase and maps the S sentinel", () => {
+    const c = mk({ ongoingPeriod: { phase: "m" }, sessionTemplates: [...mk().sessionTemplates, { key: "M", scope: { type: "ongoing" } }] });
+    expect(_nextUp(c, [], new Date(2027, 0, 1))).toEqual({ week: "ongoing", key: "M" });
+    expect(_nextUp(c, L("S", "M"), new Date(2027, 0, 1))).toEqual({ week: "ongoing", key: "M" });
+  });
+  it("before the start date uses the first period", () => {
+    expect(_nextUp(mk(), [], new Date(2026, 8, 1))).toEqual({ week: 1, key: "A" });
+  });
+});
+describe("currentPeriod across DST", () => {
+  it("does not flip a week early at 11:30pm on a week's last day after fall-back", () => {
+    const c = { startDate: "2026-10-05", periods: [1, 2, 3, 4, 5].map((n) => ({ n, lengthDays: 7 })) };
+    expect(_currentPeriod(c, new Date(2026, 10, 7, 23, 30))).toBe(5);
+    expect(_currentPeriod(c, new Date(2026, 10, 8, 0, 30))).toBe(5);
+  });
+});

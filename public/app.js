@@ -3,7 +3,7 @@
    browser (localStorage); Export sends it to Claude, who updates the program,
    which lives in D1, with the static program.js kept only as an offline/
    emergency-rollback fallback for the original ski program. */
-import { currentPeriod, getSession as engineGetSession, periodEnd, periodPhase, periodStart, sessionKeysFor } from "./programEngine.js";
+import { currentPeriod, getSession as engineGetSession, nextUp as engineNextUp, periodEnd, periodPhase, periodStart, sessionKeysFor } from "./programEngine.js";
 import { RepeatError, applyAdjustment, repeatOptions } from "./programEdit.js";
 import { transformLegacyProgram } from "./legacyProgramAdapter.js";
 
@@ -260,43 +260,14 @@ async function resolveProgram() {
     const done = loggedKeysInWeek(w);
     return sessionKeys(w).every(k => done.has(k));
   }
-  // Opens on the present week, at its next unfinished session. The scan starts
-  // at the calendar-implied week, NOT at week 1: scanning from the start made a
-  // skipped earlier week (still shown as "missed" in the week strip) hijack the
-  // app's default view. If the present week is fully logged we move on to the
-  // next week with something left to do. Earlier weeks are never auto-selected;
-  // tap their chip to go back and fill one in.
+  // Opens on the present calendar week at its first unlogged session (see
+  // engineNextUp). Earlier weeks stay "missed" in the strip but are never
+  // auto-selected.
   function nextUpWeek() { return nextUp().week; }
-  // The real "what's next": the session right after the furthest one logged, in
-  // program order -- so a missed earlier session (shown as missed in the week
-  // strip) never pulls the default back. Never earlier than the calendar week:
-  // if you skipped ahead of your log, open on the present week's next session.
   function nextUp() {
     if (!P) return { week: 1, key: null };
-    const numbered = P.periods.map(p => p.n);
-    // Only advance into the ongoing phase if the program actually has one --
-    // otherwise stay on the last numbered period rather than landing
-    // somewhere with no matching sessionTemplates (getSession would return
-    // null and crash the render).
-    const hasOngoing = P.ongoingPeriod || P.sessionTemplates.some(t => t.scope?.type === "ongoing");
-    const order = hasOngoing ? [...numbered, "S"] : numbered;
-    const flat = order.flatMap(w => sessionKeys(w).map(k => ({ week: w, key: k })));
-    const log = getLog();
-    let last = -1;
-    flat.forEach((e, i) => { if (log.some(l => l.week === e.week && l.key === e.key)) last = i; });
-    const cw = currentWeek();
-    const cwIdx = cw === "S" ? order.length - 1 : Math.max(0, order.indexOf(cw));
-    let wi = last + 1 < flat.length ? order.indexOf(flat[last + 1].week) : order.length - 1;
-    if (wi < cwIdx) wi = cwIdx;
-    const week = order[wi];
-    // Within the chosen week: first unlogged session after the furthest logged
-    // one if it was in this week, else first unlogged, else the first.
-    const keys = sessionKeys(week);
-    const done = loggedKeysInWeek(week);
-    let key = null;
-    if (last >= 0 && flat[last].week === week) key = keys.slice(keys.indexOf(flat[last].key) + 1).find(k => !done.has(k));
-    if (!key) key = keys.find(k => !done.has(k)) || keys[0];
-    return { week, key };
+    const r = engineNextUp(P, getLog(), new Date());
+    return { week: r.week === "ongoing" ? "S" : r.week, key: r.key };
   }
   const initialNext = nextUp();
   let selWeek = initialNext.week;

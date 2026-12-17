@@ -39,10 +39,38 @@ export function periodEnd(content, n) {
 // Returns a period number, or "ongoing" once every period has elapsed.
 export function currentPeriod(content, now = new Date()) {
   const base = parseISO(content.startDate);
-  const days = Math.floor((now - base) / MS_PER_DAY);
+  // Whole calendar days between local dates. Raw millisecond math is off by an
+  // hour either side of a DST change (a day is 23h or 25h), which flipped the
+  // week early on the last night of a week.
+  const days = Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(base.getFullYear(), base.getMonth(), base.getDate())) / MS_PER_DAY);
   if (days < 0) return content.periods[0]?.n ?? null;
   const hit = periodOffsets(content).find((p) => days >= p.dayOffsetStart && days < p.dayOffsetEnd);
   return hit ? hit.n : "ongoing";
+}
+
+// What to open on: the present (calendar) week, at its first unlogged session.
+// Earlier weeks are never auto-selected (tap their chip to fill one in), and a
+// session logged out of order (e.g. only the last one) doesn't hide the ones
+// before it. If the present week is fully logged, move forward to the next
+// period with something left; if everything ahead is done, stay on the present
+// week's first session. `log` entries carry { week, key } where week may use
+// the app's "S" sentinel for the ongoing phase. Returns the engine's period
+// ("ongoing" for in-season) and a session key.
+export function nextUp(content, log, now = new Date()) {
+  const cp = currentPeriod(content, now);
+  const hasOngoing = content.ongoingPeriod || content.sessionTemplates.some((t) => t.scope?.type === "ongoing");
+  const order = content.periods.map((p) => p.n);
+  if (hasOngoing) order.push("ongoing");
+  if (!order.length) return { week: cp, key: null };
+  const norm = (w) => (w === "S" ? "ongoing" : w);
+  const done = (n) => new Set(log.filter((e) => norm(e.week) === n).map((e) => e.key));
+  const start = Math.max(0, order.indexOf(cp));
+  for (let i = start; i < order.length; i++) {
+    const d = done(order[i]);
+    const key = sessionKeysFor(content, order[i]).find((k) => !d.has(k));
+    if (key) return { week: order[i], key };
+  }
+  return { week: order[start], key: sessionKeysFor(content, order[start])[0] ?? null };
 }
 
 export function periodMeta(content, n) {

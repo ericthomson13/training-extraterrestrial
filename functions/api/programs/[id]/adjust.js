@@ -1,6 +1,7 @@
-import { addProgramVersion, getLatestVersion, getProgramOwner } from "../../../_lib/db.js";
+import { addProgramVersion, getLatestVersion, getProgramOwner, listSessions } from "../../../_lib/db.js";
 import { validateProgram } from "../../../_lib/programValidator.js";
 import { findUpdateViolations } from "../../../_lib/programLock.js";
+import { RENUMBERING_ACTIONS, loggedAheadMessage, loggedAheadWeeks } from "../../../_lib/logGuard.js";
 import { ACTIONS, RepeatError, applyAdjustment } from "../../../../public/programEdit.js";
 
 // Schedule adjustments (repeat a week, copy make-up sessions, pause, skip a
@@ -26,6 +27,11 @@ export async function onRequestPost(context) {
 
   const previous = await getLatestVersion(context.env.DB, programId);
   if (!previous) return Response.json({ error: "Program not found" }, { status: 404 });
+
+  if (RENUMBERING_ACTIONS.includes(action)) {
+    const ahead = loggedAheadWeeks(previous, await listSessions(context.env.DB, context.data.userEmail));
+    if (ahead.length) return Response.json({ error: loggedAheadMessage(ahead) }, { status: 422 });
+  }
 
   let result;
   try {

@@ -118,4 +118,9 @@ test("a session logged ahead follows its week when a week is repeated, and a ski
   expect((await post({ action: "repeat-week", source: 2 })).status()).toBe(201);
   const [e] = await log();
   expect(e).toMatchObject({ week: 4, sessionId: "w4-A", key: "A" });
+
+  // The repeated week starts with nothing done, and the source week keeps its own log.
+  await request.post("/api/sessions", { headers: H(userEmail), data: { ...entry(2), id: "src-w2" } });
+  const weeks = (await log()).map((x) => x.week).sort();
+  expect(weeks).toEqual([2, 4]); // nothing logged in new week 3
 });

@@ -158,3 +158,17 @@ describe("applyAdjustment", () => {
     expect(() => applyAdjustment(base(), { action: "nope" }, NOW)).toThrow(/Unknown action/);
   });
 });
+
+import { shiftDraftKeys as _shiftDraftKeys } from "../public/programEdit.js";
+describe("shiftDraftKeys", () => {
+  const keys = ["ssl:draft:w2-A", "ssl:draft:w3-A", "ssl:draft:w4-B", "ssl:draft:wS-M", "ssl:log", "other"];
+  it("repeat: later weeks' drafts move up so the new week starts empty", () => {
+    expect(_shiftDraftKeys(keys, { after: 2, delta: 1 })).toEqual([["ssl:draft:w3-A", "ssl:draft:w4-A"], ["ssl:draft:w4-B", "ssl:draft:w5-B"]]);
+  });
+  it("skip: later weeks move down and the skipped week's draft is dropped", () => {
+    expect(_shiftDraftKeys(keys, { after: 3, delta: -1 })).toEqual([["ssl:draft:w3-A", null], ["ssl:draft:w4-B", "ssl:draft:w3-B"]]);
+  });
+  it("does nothing without a shift", () => {
+    expect(_shiftDraftKeys(keys, null)).toEqual([]);
+  });
+});

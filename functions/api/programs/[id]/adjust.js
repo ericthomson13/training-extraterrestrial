@@ -55,7 +55,7 @@ export async function onRequestPost(context) {
 
   try {
     const saved = await addProgramVersion(context.env.DB, programId, { content: result.content, changeSummary: result.summary });
-    return Response.json({ ok: true, ...saved, summary: result.summary, lines: result.lines }, { status: 201 });
+    return Response.json({ ok: true, ...saved, summary: result.summary, lines: result.lines, weekShift: plan.shift ?? null }, { status: 201 });
   } catch (e) {
     // Roll the log back so it still matches the (unchanged) program.
     try {

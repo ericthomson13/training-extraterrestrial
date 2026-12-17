@@ -40,6 +40,7 @@ describe("planLogRemap", () => {
   it("skip-week is refused when the skipped week already has entries", () => {
     const r = planLogRemap("skip-week", c, [ent("c", 3)], { week: 3 }, now);
     expect(r.blocked).toContain("week 3");
+    expect(r.blocked).toContain("Repeat a week");
     expect(r.updates).toEqual([]);
   });
   it("ignores S entries, other actions, and the ongoing phase; tolerates a missing sessionId", () => {

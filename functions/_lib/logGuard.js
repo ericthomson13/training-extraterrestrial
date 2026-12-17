@@ -36,9 +36,10 @@ export function planLogRemap(action, content, log, { week } = {}, now = new Date
   let shift;
   if (action === "repeat-week") shift = (w) => (w > cp ? w + 1 : w);
   else if (action === "skip-week") {
-    if (log.some((e) => e.week === week)) return { blocked: `You've already logged sessions in week ${week}, so it can't be skipped. Delete those entries first.`, updates: [] };
+    if (log.some((e) => e.week === week)) return { blocked: `You've already logged sessions in week ${week}, so it can't be skipped. To redo that week, use Repeat a week instead.`, updates: [] };
     shift = (w) => (w > week ? w - 1 : w);
   } else return none;
+  const shift_ = action === "repeat-week" ? { after: cp, delta: 1 } : { after: week, delta: -1 };
   const updates = [];
   for (const e of log) {
     if (!Number.isInteger(e.week)) continue;
@@ -51,5 +52,5 @@ export function planLogRemap(action, content, log, { week } = {}, now = new Date
       from: { week: e.week, sessionId: e.sessionId },
     });
   }
-  return { blocked: null, updates };
+  return { blocked: null, updates, shift: shift_ };
 }

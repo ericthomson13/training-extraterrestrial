@@ -258,3 +258,24 @@ export function applyAdjustment(content, { action, ...params } = {}, now = new D
     default: throw new RepeatError(`Unknown action '${action}'.`);
   }
 }
+
+/**
+ * Drafts (in-progress, unsaved sessions) live in localStorage under
+ * `ssl:draft:w<week>-<key>`. When weeks renumber, move them with their week so
+ * an old week's half-finished draft never shows up as progress in a repeated
+ * week. `shift` is { after, delta }: weeks > after move by delta (a skipped
+ * week itself, when delta < 0, has its draft dropped: new === null).
+ * Returns [[oldKey, newKey|null]] for the keys that change.
+ */
+export function shiftDraftKeys(keys, shift) {
+  if (!shift) return [];
+  const out = [];
+  for (const k of keys) {
+    const m = /^ssl:draft:w(\d+)-(.+)$/.exec(k);
+    if (!m) continue;
+    const w = Number(m[1]);
+    if (shift.delta < 0 && w === shift.after) out.push([k, null]);
+    else if (w > shift.after) out.push([k, `ssl:draft:w${w + shift.delta}-${m[2]}`]);
+  }
+  return out;
+}

@@ -4,7 +4,7 @@
    which lives in D1, with the static program.js kept only as an offline/
    emergency-rollback fallback for the original ski program. */
 import { currentPeriod, getSession as engineGetSession, nextUp as engineNextUp, periodEnd, periodPhase, periodStart, sessionKeysFor } from "./programEngine.js";
-import { RepeatError, applyAdjustment, repeatOptions } from "./programEdit.js";
+import { RepeatError, applyAdjustment, repeatOptions, shiftDraftKeys } from "./programEdit.js";
 import { transformLegacyProgram } from "./legacyProgramAdapter.js";
 
 // Feature flag: which program source to read from. Revertible without a
@@ -1241,6 +1241,12 @@ async function resolveProgram() {
         if (res.status === 401) { showFormError(errBox, "Signed out — reload the page to sign back in."); return; }
         const body = await res.json().catch(() => ({}));
         if (!res.ok) { showFormError(errBox, [body.error, ...(body.details || [])].filter(Boolean).join("\n") || "Couldn't save the change.", body.error || "Couldn't save the change."); return; }
+        // Move half-finished drafts with their week (all removals first so
+        // shifted keys can't collide with ones not yet moved).
+        const moves = shiftDraftKeys(Object.keys(localStorage), body.weekShift);
+        const vals = moves.map(([from]) => localStorage.getItem(from));
+        moves.forEach(([from]) => localStorage.removeItem(from));
+        moves.forEach(([, to], i) => { if (to && vals[i] != null) localStorage.setItem(to, vals[i]); });
         form.innerHTML = `<p><strong>Done.</strong> ${esc(body.summary)}.</p>
           <p class="note-muted">Saved as version ${body.versionNo}.</p>
           <button type="button" class="primary" id="adjReload-${id}">Reload to see it</button>

@@ -124,3 +124,20 @@ test("a session logged ahead follows its week when a week is repeated, and a ski
   const weeks = (await log()).map((x) => x.week).sort();
   expect(weeks).toEqual([2, 4]); // nothing logged in new week 3
 });
+
+test("skip refusal points to Repeat a week, and undo of a renumbering edit is refused while entries are logged ahead", async ({ request, userEmail }) => {
+  const programId = await createAndActivateProgram(request, userEmail, { name: "Guards", content: fourWeeks() });
+  const post = (path, body) => request.post(`/api/programs/${programId}/${path}`, { headers: H(userEmail), data: body });
+  const entry = (week) => ({ id: `g-w${week}`, sessionId: `w${week}-A`, date: isoDaysAgo(0), week, key: "A", title: "Day A", items: [] });
+
+  expect((await post("adjust", { action: "repeat-week", source: 2 })).status()).toBe(201); // v2: 5 weeks
+  await request.post("/api/sessions", { headers: H(userEmail), data: entry(4) });
+
+  const skip = await post("adjust", { action: "skip-week", week: 4 });
+  expect(skip.status()).toBe(422);
+  expect((await skip.json()).error).toContain("Repeat a week");
+
+  const undo = await post("revert", { toVersion: 1 });
+  expect(undo.status()).toBe(422);
+  expect((await undo.json()).error).toContain("logged sessions in week 4");
+});

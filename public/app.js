@@ -814,12 +814,14 @@ async function resolveProgram() {
     let msg = "Saved to log";
     const rec = testsFromEntry(entry);
     if (rec) { mergeTest(rec); msg = "Saved. Test results recorded"; }
+    const easy = entry.items.filter(it => it.t && kindForTest(it.t) === "lift" && it.sets.length && !bestTestSet(it.sets));
+    if (easy.length) msg += `. No new max for ${easy.map(it => it.name).join(", ")}: needs a set at RPE ${TEST_MIN_RPE} or higher`;
     store.del(draftKey(s.id));
     if (prs.length) {
       const list = prs.map(p => `${p.name} ${p.value} ${p.unit}`).join(", ");
       toast(`Saved — 🎉 New PR: ${list}`, { pr: true });
     } else {
-      toast(msg);
+      toast(msg, { long: easy.length > 0 });
     }
     selKey = null; render(); window.scrollTo(0, 0);
   }
@@ -835,14 +837,27 @@ async function resolveProgram() {
   // program schema's own kind vocabulary: load-reps-e1rm / max-load / max-value.
   const TEST_FIELDS = P ? P.testDefinitions.map(t => [t.key, t.label || t.key, t.unit || "", t.kind === "load-reps-e1rm" ? "lift" : t.kind]) : [];
   const kindForTest = key => (TEST_FIELDS.find(f => f[0] === key) || [])[3];
+  // A lift's estimated max drives every % target, so only a genuinely hard set
+  // counts: ramp-ups and abandoned attempts (low or blank RPE) are logged but
+  // never recorded as a test. The Tests tab's manual form has no such limit.
+  const TEST_MIN_RPE = 8;
+  function bestTestSet(sets) {
+    let best = null;
+    sets.forEach(x => {
+      const l = num(x.load), r = num(x.reps);
+      if (!l || !r || !(num(x.rpe) >= TEST_MIN_RPE)) return;
+      const e1 = e1rm(l, r);
+      if (!best || e1 > best.e1rm) best = { load: l, reps: r, e1rm: e1 };
+    });
+    return best;
+  }
   function testsFromEntry(e) {
     const v = {};
     e.items.forEach(it => {
       if (!it.t || !it.sets.length) return;
       const kind = kindForTest(it.t);
       if (kind === "lift") {
-        let best = null;
-        it.sets.forEach(x => { const l = num(x.load), r = num(x.reps); if (l && r) { const e1 = e1rm(l, r); if (!best || e1 > best.e1rm) best = { load: l, reps: r, e1rm: e1 }; } });
+        const best = bestTestSet(it.sets);
         if (best) v[it.t] = best;
       } else if (kind === "max-load") {
         const m = Math.max(...it.sets.map(x => num(x.load) || 0)); if (m) v[it.t] = m;

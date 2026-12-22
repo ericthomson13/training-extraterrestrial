@@ -72,7 +72,7 @@ Every item is a 2- or 3-element array: `[name, rx, options]`.
 | `norpe: 1` | Hide the RPE field |
 | `lift: "squat"` \| `"deadlift"` | Ties this item to a tracked max — `pct` on this or another item computes a target load from it |
 | `pct: 0.7` | Target load = `0.7 × current max` (requires `lift`), rounded to the nearest 2.5 lb |
-| `t: "squat"` etc. | Marks this item as a **test** — its logged result feeds the Tests tab and (for `squat`/`deadlift`) the e1RM calculation. **Must be one of the existing test keys below**, or a new one added to both `TEST_FIELDS` arrays (see "Adding a new test" below) |
+| `t: "squat"` etc. | Marks this item as a **test** — its logged result feeds the Tests tab and (for `squat`/`deadlift`) the e1RM calculation (a lift only records a new max from a set logged at RPE 8 or higher). **Must be one of the existing test keys below**, or a new one added to both `TEST_FIELDS` arrays (see "Adding a new test" below) |
 | `v: "hpc"` etc. | Video key — must exist in the top-level `videos` map |
 | `n: "cue text"` | Short coaching cue, always visible under the rx line |
 | `circuit: 1` | Shows the global `meCircuit` description under this item |

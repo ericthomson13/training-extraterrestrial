@@ -31,7 +31,7 @@ function resolveProgramSourceFlag() {
 // back empty, so a second user with no program of their own silently saw
 // Eric's ski program instead of an empty state.
 async function resolveProgram() {
-  if (resolveProgramSourceFlag() === "static") {
+  if (window.DEMO || resolveProgramSourceFlag() === "static") {
     return { content: transformLegacyProgram(window.PROGRAM, "Ski Strength"), meta: { source: "static" } };
   }
   try {
@@ -1368,7 +1368,12 @@ async function resolveProgram() {
         </div>
       </details>`;
 
-    loadProgramList($("#progListBody"));
+    // The demo has no account, so there's nothing to list or upload to.
+    if (window.DEMO) {
+      $("#progListBody").closest("details").remove();
+      $("#progUpload").closest("details").remove();
+      app.insertAdjacentHTML("beforeend", `<p class="note-muted">This is a demo. What you log stays in this browser, and programs can't be uploaded or changed.</p>`);
+    } else loadProgramList($("#progListBody"));
     $("#copyGuide").onclick = async () => {
       try {
         const res = await fetch("build-your-training-plan.md");
@@ -1379,6 +1384,7 @@ async function resolveProgram() {
       } catch (e) { toast("Couldn't load the guide. Open the link instead.", { err: true }); }
     };
 
+    if (window.DEMO) return;
     $("#progFile").onchange = async ev => {
       const f = ev.target.files[0];
       if (f) $("#progPaste").value = await f.text();

@@ -5,6 +5,16 @@
    back in, it never changes how app.js renders. */
 (function () {
   "use strict";
+  // The public pages.dev address (and its per-deploy previews) is a demo: it
+  // shows the bundled program, keeps everything in this browser and never
+  // calls /api. app.js reads the same flag.
+  window.DEMO = /(^|\.)training-extraterrestrial\.pages\.dev$/.test(window.location?.hostname ?? "");
+  if (window.DEMO) {
+    const el = document.getElementById("syncStatus");
+    if (el) el.textContent = "Demo";
+    return; // no window.SYNC, so nothing is queued, pushed or pulled
+  }
+
   const QUEUE = "ssl:queue", MIGRATED = "ssl:migrated", LOG = "ssl:log", TESTS = "ssl:tests";
   const get = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
   const set = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };

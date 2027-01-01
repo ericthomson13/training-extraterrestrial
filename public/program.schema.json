@@ -149,6 +149,7 @@
           "noWarmupSpikes": { "type": "boolean", "description": "Skip the warm-up's hard effort spikes for this session type (e.g. a muscular-endurance or deload day)." },
           "testDayNote": { "type": ["string", "null"], "maxLength": 500 },
           "isTest": { "type": "boolean" },
+          "daily": { "type": "boolean", "description": "Done every day: opens blank each day, shows as logged only on the day it was saved, and does not count toward finishing the week." },
           "items": {
             "type": "array",
             "minItems": 1,

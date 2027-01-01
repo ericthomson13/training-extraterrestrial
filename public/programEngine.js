@@ -67,7 +67,8 @@ export function nextUp(content, log, now = new Date()) {
   const start = Math.max(0, order.indexOf(cp));
   for (let i = start; i < order.length; i++) {
     const d = done(order[i]);
-    const key = sessionKeysFor(content, order[i]).find((k) => !d.has(k));
+    // Daily sessions repeat all week, so they never decide what's "next".
+    const key = sessionKeysFor(content, order[i]).find((k) => !d.has(k) && !content.sessionTemplates.some((t) => t.daily && t.key === k && templateAppliesTo(t, order[i])));
     if (key) return { week: order[i], key };
   }
   return { week: order[start], key: sessionKeysFor(content, order[start])[0] ?? null };
@@ -178,6 +179,7 @@ export function getSession(content, n, key) {
     shortLabel: template.shortLabel || key,
     items,
     isTest: !!template.isTest,
+    daily: !!template.daily,
     noWarmupSpikes: !!template.noWarmupSpikes || deload,
     warmupTemplate: template.warmupTemplate ?? null,
     testDayNote: template.testDayNote ?? null,

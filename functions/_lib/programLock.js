@@ -15,6 +15,14 @@ export function lockedPeriodNumbers(content, now = new Date()) {
   return content.periods.filter((p) => p.n < cp).map((p) => p.n);
 }
 
+// Daily sessions (PT and the like) are a "current set", not a week's history:
+// they can be changed, added or dropped at any time, mid-week included. What
+// was actually done is in session_log, which stores its own exercise names.
+// A session only counts as daily on the side that marks it so, so flipping the
+// flag on an ordinary session can't unlock its past weeks.
+const lockedKeys = (content, n) =>
+  sessionKeysFor(content, n).filter((k) => !getSession(content, n, k)?.daily).sort();
+
 export function findUpdateViolations(oldContent, newContent, now = new Date()) {
   const violations = [];
 
@@ -36,8 +44,8 @@ export function findUpdateViolations(oldContent, newContent, now = new Date()) {
       violations.push(`period ${n}: already happened -- its phase, length, or deload flag cannot change`);
     }
 
-    const oldKeys = sessionKeysFor(oldContent, n).slice().sort();
-    const newKeys = sessionKeysFor(newContent, n).slice().sort();
+    const oldKeys = lockedKeys(oldContent, n);
+    const newKeys = lockedKeys(newContent, n);
     if (JSON.stringify(oldKeys) !== JSON.stringify(newKeys)) {
       violations.push(`period ${n}: already happened -- its sessions cannot be added or removed (was [${oldKeys.join(", ")}], now [${newKeys.join(", ")}])`);
       continue;

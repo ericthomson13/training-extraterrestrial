@@ -245,6 +245,7 @@ export function validateProgram(content) {
     }
     if (session.testDayNote != null) checkString(errors, `sessionTemplates[${label}].testDayNote`, session.testDayNote, 500, true);
     if (session.isTest !== undefined && typeof session.isTest !== "boolean") errors.push(`sessionTemplates[${label}]: isTest must be a boolean`);
+    if (session.daily !== undefined && typeof session.daily !== "boolean") errors.push(`sessionTemplates[${label}]: daily must be a boolean`);
 
     if (!Array.isArray(session.items) || !session.items.length) {
       errors.push(`sessionTemplates[${label}]: items must be a non-empty array`);

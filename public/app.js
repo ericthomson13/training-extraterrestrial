@@ -126,7 +126,9 @@ async function resolveProgram() {
   function getSession(w, key) {
     const s = engineGetSession(P, toEnginePeriod(w), key);
     if (!s) return null;
-    return { ...s, id: `w${w}-${key}`, week: w, key };
+    const id = `w${w}-${key}`;
+    // A daily session starts blank each day, so its draft is keyed by date too.
+    return { ...s, id, draftId: s.daily ? `${id}@${iso(new Date())}` : id, week: w, key };
   }
 
   /* ---------- maxes + targets ---------- */
@@ -223,9 +225,9 @@ async function resolveProgram() {
   /* ---------- UI state ---------- */
   let view = navIntent || (P ? "session" : "start"); // navIntent: a nav tap made while the program was loading
   let selKey = null;
-  const loggedIds = () => new Set(getLog().map(e => e.sessionId));
-  // How many times each session has been saved (a repeat is a separate entry).
-  const loggedCounts = () => getLog().reduce((m, e) => m.set(e.sessionId, (m.get(e.sessionId) || 0) + 1), new Map());
+  // Saved entries that make this session "already done": for a daily session
+  // only today's count, otherwise any save this week (a repeat is a separate entry).
+  const entriesFor = s => getLog().filter(e => e.sessionId === s.id && (!s.daily || e.date === iso(new Date())));
   // Matches by the week the entry was actually logged under (stored directly
   // on the entry at save time -- see saveSession's `week: s.week`), not by
   // comparing the entry's calendar date against a recomputed period date
@@ -237,16 +239,18 @@ async function resolveProgram() {
   function loggedKeysInWeek(w) {
     return new Set(getLog().filter(e => e.week === w).map(e => e.key));
   }
+  // Daily sessions don't count toward finishing a week.
+  const weeklyKeys = w => sessionKeys(w).filter(k => !getSession(w, k)?.daily);
   function defaultKey(w) {
     const done = loggedKeysInWeek(w);
-    return sessionKeys(w).find(k => !done.has(k)) || sessionKeys(w)[0];
+    return weeklyKeys(w).find(k => !done.has(k)) || sessionKeys(w)[0];
   }
   // A past week is "hit" once every one of its planned sessions has a logged
   // entry dated inside that week; "S" (in-season) never resolves to hit/miss
   // since it isn't a fixed 7-day block.
   function isWeekHit(w) {
     const done = loggedKeysInWeek(w);
-    return sessionKeys(w).every(k => done.has(k));
+    return weeklyKeys(w).every(k => done.has(k));
   }
   // Opens on the present calendar week at its first unlogged session (see
   // engineNextUp). Earlier weeks stay "missed" in the strip but are never
@@ -267,7 +271,20 @@ async function resolveProgram() {
     return w === cw ? "current" : "upcoming";
   }
   const draftKey = id => "ssl:draft:" + id;
-  const emptyDraft = s => ({ items: s.items.map(it => ({ sets: Array.from({ length: it.sets }, () => ({ done: false, load: "", reps: "", rpe: "" })), note: "" })), bw: "", sore: null, notes: "" });
+  const emptyDraftItem = it => ({ name: it.name, sets: Array.from({ length: it.sets }, () => ({ done: false, load: "", reps: "", rpe: "" })), note: "" });
+  const emptyDraft = s => ({ items: s.items.map(emptyDraftItem), bw: "", sore: null, notes: "" });
+  // A program update can add, drop or reorder exercises under a half-filled
+  // draft, so draft items follow their exercise by name, not position.
+  // Drafts saved before items carried names are left as they are.
+  function alignDraft(s, d) {
+    if (!d.items.every(x => x.name)) return d;
+    const left = d.items.slice();
+    d.items = s.items.map(it => {
+      const i = left.findIndex(x => x.name === it.name);
+      return i < 0 ? emptyDraftItem(it) : left.splice(i, 1)[0];
+    });
+    return d;
+  }
   // Reconstructs a draft-shaped object from an already-saved log entry --
   // every saved set renders as done (save-time already folded "filled in but
   // never tapped done" into "done" -- see saveSession's filter -- so that
@@ -281,7 +298,7 @@ async function resolveProgram() {
         const logged = entry.items.find(x => x.name === it.name);
         const sets = (logged ? logged.sets : []).map(x => ({ done: true, load: x.load || "", reps: x.reps || "", rpe: x.rpe || "" }));
         while (sets.length < it.sets) sets.push({ done: false, load: "", reps: "", rpe: "" });
-        return { sets, note: (logged && logged.note) || "" };
+        return { name: it.name, sets, note: (logged && logged.note) || "" };
       }),
     };
   }
@@ -291,14 +308,14 @@ async function resolveProgram() {
   // fresh day. This is what let an already-finished session get logged a
   // second time by mistake: there was no visible difference from a new one.
   function getDraft(s) {
-    const d = store.get(draftKey(s.id), null);
-    if (d) return d;
-    const priorEntries = getLog().filter(e => e.sessionId === s.id);
+    const d = store.get(draftKey(s.draftId), null);
+    if (d) return alignDraft(s, d);
+    const priorEntries = entriesFor(s);
     if (priorEntries.length) return draftFromLoggedEntry(s, priorEntries[priorEntries.length - 1]);
     return emptyDraft(s);
   }
   let saveTimer = null;
-  function saveDraft(s, d) { clearTimeout(saveTimer); saveTimer = setTimeout(() => store.set(draftKey(s.id), d), 250); }
+  function saveDraft(s, d) { clearTimeout(saveTimer); saveTimer = setTimeout(() => store.set(draftKey(s.draftId), d), 250); }
 
   function toast(msg, opts = {}) {
     const t = $("#toast"); t.textContent = msg; t.hidden = false;
@@ -339,9 +356,7 @@ async function resolveProgram() {
     while (d.items.length < s.items.length) d.items.push({ sets: [], note: "" });
     s.items.forEach((it, i) => { while (d.items[i].sets.length < it.sets) d.items[i].sets.push({ done: false, load: "", reps: "", rpe: "" }); });
 
-    const logged = loggedIds();
-    const counts = loggedCounts();
-    const priorEntries = getLog().filter(e => e.sessionId === s.id);
+    const priorEntries = entriesFor(s);
     $("#phaseLine").textContent = [weekLabel(selWeek), PHASE(selWeek)].filter(Boolean).join(" · ");
     const warmupTpl = s.warmupTemplate ? P.warmupTemplates.find(t => t.key === s.warmupTemplate) : null;
     const noSpikes = s.noWarmupSpikes;
@@ -365,8 +380,10 @@ async function resolveProgram() {
       </div>
       <div class="sessions" role="group" aria-label="Session">
         ${sessionKeys(selWeek).map(k => {
-          const label = (getSession(selWeek, k) || {}).shortLabel || k;
-          return `<button type="button" class="seg" data-key="${k}" aria-pressed="${k === selKey}">${esc(label)}${logged.has(`w${selWeek}-${k}`) ? (n => `<span class="tick" aria-label="logged${n > 1 ? ` ${n} times` : ""}">●${n > 1 ? n : ""}</span>`)(counts.get(`w${selWeek}-${k}`)) : ""}</button>`;
+          const seg = getSession(selWeek, k);
+          const label = seg.shortLabel || k;
+          const n = entriesFor(seg).length;
+          return `<button type="button" class="seg" data-key="${k}" aria-pressed="${k === selKey}">${esc(label)}${n ? `<span class="tick" aria-label="logged${n > 1 ? ` ${n} times` : ""}">●${n > 1 ? n : ""}</span>` : ""}</button>`;
         }).join("")}
       </div>
       <div class="head">
@@ -423,7 +440,7 @@ async function resolveProgram() {
     const warmDone = $("#warmDone");
     if (warmDone) warmDone.onclick = () => {
       $("#warm").open = false;
-      d.warmDone = true; store.set(draftKey(s.id), d);
+      d.warmDone = true; store.set(draftKey(s.draftId), d);
       const first = Array.from(wrap.children).find(c => !c.classList.contains("done")) || wrap.firstElementChild;
       if (first) { first.open = true; scrollCardIntoView(first); }
     };
@@ -439,7 +456,7 @@ async function resolveProgram() {
     const saveBtn = $("#saveBtn");
     $("#retrySync").onclick = () => { if (window.SYNC) window.SYNC.pull(); };
     saveBtn.onclick = () => {
-      const prior = getLog().filter(e => e.sessionId === s.id);
+      const prior = entriesFor(s);
       if (prior.length && !saveBtn.dataset.armed) {
         saveBtn.dataset.armed = "1";
         saveBtn.textContent = `Already logged ${fmt(parseISO(prior[prior.length - 1].date))}. Tap again to save a repeat`;
@@ -449,7 +466,7 @@ async function resolveProgram() {
     };
     const clr = $("#clearBtn");
     clr.onclick = () => {
-      if (clr.dataset.armed) { store.del(draftKey(s.id)); toast("Cleared"); render(); return; }
+      if (clr.dataset.armed) { store.del(draftKey(s.draftId)); toast("Cleared"); render(); return; }
       clr.dataset.armed = "1"; clr.textContent = "Tap again to clear"; clr.classList.add("danger");
       setTimeout(() => { if (clr.isConnected) { delete clr.dataset.armed; clr.textContent = "Clear this session"; clr.classList.remove("danger"); } }, 3000);
     };
@@ -603,12 +620,12 @@ async function resolveProgram() {
     ta.oninput = () => { di.note = ta.value; saveDraft(s, d); };
     el.querySelector('[data-act="note"]').onclick = () => { ta.hidden = false; ta.focus(); };
     el.querySelector('[data-act="add"]').onclick = () => {
-      di.sets.push({ done: false, load: "", reps: "", rpe: "" }); store.set(draftKey(s.id), d);
+      di.sets.push({ done: false, load: "", reps: "", rpe: "" }); store.set(draftKey(s.draftId), d);
       el.replaceWith(renderItem(s, it, d, i, el.open)); updateProgress(s, d);
     };
     el.querySelector('[data-act="remove"]').onclick = () => {
       if (di.sets.length <= 1) return;
-      di.sets.pop(); store.set(draftKey(s.id), d);
+      di.sets.pop(); store.set(draftKey(s.draftId), d);
       el.replaceWith(renderItem(s, it, d, i, el.open)); updateProgress(s, d);
     };
     el.querySelector('[data-act="next"]').onclick = () => { di.finished = true; refreshDone(); saveDraft(s, d); advanceFrom(el); };
@@ -757,12 +774,12 @@ async function resolveProgram() {
       ta.oninput = () => { di.note = ta.value; saveDraft(s, d); };
       sub.querySelector('[data-act="note"]').onclick = () => { ta.hidden = false; ta.focus(); };
       sub.querySelector('[data-act="add"]').onclick = () => {
-        di.sets.push({ done: false, load: "", reps: "", rpe: "" }); store.set(draftKey(s.id), d);
+        di.sets.push({ done: false, load: "", reps: "", rpe: "" }); store.set(draftKey(s.draftId), d);
         el.replaceWith(renderItemGroup(s, items, indices, d, el.open)); updateProgress(s, d);
       };
       sub.querySelector('[data-act="remove"]').onclick = () => {
         if (di.sets.length <= 1) return;
-        di.sets.pop(); store.set(draftKey(s.id), d);
+        di.sets.pop(); store.set(draftKey(s.draftId), d);
         el.replaceWith(renderItemGroup(s, items, indices, d, el.open)); updateProgress(s, d);
       };
     });
@@ -816,7 +833,7 @@ async function resolveProgram() {
     if (rec) { mergeTest(rec); msg = "Saved. Test results recorded"; }
     const easy = entry.items.filter(it => it.t && kindForTest(it.t) === "lift" && it.sets.length && !bestTestSet(it.sets));
     if (easy.length) msg += `. No new max for ${easy.map(it => it.name).join(", ")}: needs a set at RPE ${TEST_MIN_RPE} or higher`;
-    store.del(draftKey(s.id));
+    store.del(draftKey(s.draftId));
     if (prs.length) {
       const list = prs.map(p => `${p.name} ${p.value} ${p.unit}`).join(", ");
       toast(`Saved — 🎉 New PR: ${list}`, { pr: true });

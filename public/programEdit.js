@@ -52,7 +52,7 @@ export function repeatOptions(content, now = new Date()) {
     .map((p) => ({
       n: p.n,
       phase: p.phase,
-      sessions: content.sessionTemplates.filter((t) => appliesTo(t, p.n)).map((t) => ({ key: t.key, title: t.title || t.key })),
+      sessions: content.sessionTemplates.filter((t) => !t.daily && appliesTo(t, p.n)).map((t) => ({ key: t.key, title: t.title || t.key })),
     }))
     .filter((s) => s.sessions.length);
   // Weeks a session can be copied into: this one and every later one.
@@ -65,7 +65,8 @@ export function repeatOptions(content, now = new Date()) {
 function pickSource(content, cp, source, keys) {
   if (!Number.isInteger(source) || !periodMeta(content, source)) throw new RepeatError(`Week ${source} doesn't exist in this program.`);
   if (source > cp) throw new RepeatError(`Week ${source} hasn't started yet, so it can't be missed or repeated.`);
-  const srcTemplates = content.sessionTemplates.filter((t) => appliesTo(t, source));
+  // Daily sessions can't be "missed", so they're never repeated or made up.
+  const srcTemplates = content.sessionTemplates.filter((t) => !t.daily && appliesTo(t, source));
   if (keys != null) {
     const missing = keys.filter((k) => !srcTemplates.some((t) => t.key === k));
     if (missing.length) throw new RepeatError(`Week ${source} has no session ${missing.join(", ")}.`);
@@ -106,7 +107,8 @@ export function repeatWeek(content, { source, keys = null, now = new Date() } = 
       t.items.forEach((it) => { if (it.rx && typeof it.rx === "object") it.rx = bumpRx(it.rx, cp); });
     }
     next.push(t);
-    if (!wantedSet.has(orig)) return;
+    // The new week also carries on whatever is being done daily right now.
+    if (!wantedSet.has(orig) && !(orig.daily && appliesTo(orig, cp))) return;
     if (orig.scope.type === "period") {
       const copy = clone(orig);
       copy.scope = { type: "period", n: at };

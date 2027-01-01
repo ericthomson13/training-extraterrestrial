@@ -116,7 +116,7 @@ describe("getSession shape and defaults", () => {
     const c = mk({ sessionTemplates: [tpl({ key: "A" })] });
     expect(getSession(c, 1, "A")).toEqual({
       id: "p1-A", period: 1, key: "A", title: "A", shortLabel: "A", items: [],
-      isTest: false, noWarmupSpikes: false, warmupTemplate: null, testDayNote: null,
+      isTest: false, daily: false, noWarmupSpikes: false, warmupTemplate: null, testDayNote: null,
     });
   });
   it("passes through authored fields", () => {

@@ -127,6 +127,9 @@ def reference_checks(program):
         if not isinstance(session, dict):
             continue
         label = session.get("key", f"#{si}")
+        if "daily" in session and not isinstance(session["daily"], bool):
+            errors.append(f"sessionTemplates[{label}]: daily must be a boolean")
+
         wt = session.get("warmupTemplate")
         if wt is not None and wt not in warmup_keys:
             errors.append(f"sessionTemplates[{label}]: warmupTemplate '{wt}' not found in warmupTemplates")
